@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>ESCA Library</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="logo-container">
+      <img src="../assets/logo.png" id="logo-img" alt="Logo ESCA" class="logo-img" />
+      <div class="logo-text" id="school-name">ESCA</div>
+      <div class="logo-sub">Bibliothèque Numérique</div>
+    </div>
+    <nav>
+      <button class="nav-btn active" data-page="dashboard">📊 Tableau de bord</button>
+      <button class="nav-btn" data-page="scan">📷 Scan Rapide</button>
+      <button class="nav-btn" data-page="emprunts">⚡ Emprunts & Retards</button>
+      <button class="nav-btn" data-page="plan">🗺️ Plan de la Bibliothèque</button>
+      <button class="nav-btn" data-page="eleves">👨‍🎓 Élèves</button>
+      <button class="nav-btn" data-page="livres">📖 Catalogue</button>
+      <button class="nav-btn" data-page="historique">📜 Historique</button>
+      <button class="nav-btn" data-page="assistant">🤖 Assistant IA</button>
+      <button class="nav-btn" data-page="parametres">⚙️ Paramètres</button>
+    </nav>
+    <div class="version">v2.0.0</div>
+  </aside>
+
+  <!-- CONTENU -->
+  <main class="content">
+    <div class="top-header">
+      <div class="greeting">
+        <h2 id="greeting-text">Bonjour, Bibliothécaire</h2>
+        <p id="live-date">Chargement de la date...</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn-kiosk" id="btn-kiosk">Mode Borne</button>
+        <button class="btn-icon" id="btn-theme">Mode Sombre</button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section id="page-dashboard" class="page active">
+      <div class="cards" id="dash-cards"></div>
+      <div class="dash-grid">
+        <div class="panel">
+          <h3>Emprunts (6 derniers mois)</h3>
+          <div class="bars" id="dash-mois"></div>
+        </div>
+        <div class="panel">
+          <h3>🏆 Top 5 des livres</h3>
+          <div id="dash-top"></div>
+        </div>
+        <div class="panel">
+          <h3>🏫 Activité par classe</h3>
+          <div id="dash-classes"></div>
+        </div>
+        <div class="panel">
+          <h3>🚨 Retards récents</h3>
+          <div id="dash-retards"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCAN RAPIDE -->
+    <section id="page-scan" class="page">
+      <h1>Scan Rapide</h1>
+      <div class="scan-box">
+        <input type="text" id="scan-input" placeholder="Scannez ou tapez une cote (ex: E101)..." autocomplete="off" />
+        <button class="btn-primary" id="scan-btn">Valider</button>
+      </div>
+      <div id="scan-result"></div>
+      <div style="margin-top: 40px;">
+        <h3 style="margin-bottom: 12px; font-size: 16px;">Dernières actions</h3>
+        <ul class="log" id="scan-log"></ul>
+      </div>
+    </section>
+
+    <!-- EMPRUNTS -->
+    <section id="page-emprunts" class="page">
+      <div class="page-header">
+        <h1>Emprunts en cours</h1>
+        <div class="actions">
+          <button class="btn-secondary" id="btn-pdf-retards">Rapport Retards PDF</button>
+          <button class="btn-primary" id="btn-add-emprunt">+ Nouvel emprunt</button>
+        </div>
+      </div>
+      <input type="text" class="search" id="search-emprunt" placeholder="Rechercher un emprunt..." />
+      <table class="table">
+        <thead><tr><th>Élève</th><th>Classe</th><th>Livre</th><th>Cote</th><th>Retour prévu</th><th>Actions</th></tr></thead>
+        <tbody id="tbody-emprunts"></tbody>
+      </table>
+
+      <h2 class="sub-title">⚠️ Pénalités non payées</h2>
+      <table class="table">
+        <thead><tr><th>Élève</th><th>Livre</th><th>Motif</th><th>Montant</th><th>Action</th></tr></thead>
+        <tbody id="tbody-penalites"></tbody>
+      </table>
+    </section>
+
+    <!-- PLAN -->
+    <section id="page-plan" class="page">
+      <div class="page-header">
+        <h1>Plan des Armoires</h1>
+        <input type="text" class="search" id="plan-search" placeholder="Chercher une cote sur le plan..." style="margin-bottom:0" />
+      </div>
+      <p class="muted small">Cliquez sur une ligne pour l'ouvrir.</p>
+      <div class="plan-grid" id="plan-container"></div>
+    </section>
+
+    <!-- ELEVES -->
+    <section id="page-eleves" class="page">
+      <div class="page-header">
+        <h1>Élèves</h1>
+        <div class="actions">
+          <button class="btn-secondary" data-csv="eleves">Export CSV</button>
+          <button class="btn-primary" id="btn-add-eleve">+ Ajouter un élève</button>
+        </div>
+      </div>
+      <input type="text" class="search" id="search-eleve" placeholder="Rechercher un élève..." />
+      <table class="table">
+        <thead><tr><th>Nom</th><th>Prénom</th><th>Classe</th><th>Téléphone</th><th>Emprunts</th><th>Dettes</th><th>Actions</th></tr></thead>
+        <tbody id="tbody-eleves"></tbody>
+      </table>
+    </section>
+
+    <!-- CATALOGUE -->
+    <section id="page-livres" class="page">
+      <div class="page-header">
+        <h1>Catalogue</h1>
+        <div class="actions">
+          <button class="btn-secondary" data-csv="catalogue">Export CSV</button>
+          <button class="btn-secondary" id="btn-import">Importer CSV</button>
+          <button class="btn-primary" id="btn-add-livre">+ Ajouter un livre</button>
+        </div>
+      </div>
+      <input type="text" class="search" id="search-livre" placeholder="Rechercher un livre..." />
+      <table class="table">
+        <thead><tr><th>Titre</th><th>Auteur</th><th>Dispo / Total</th><th>Actions</th></tr></thead>
+        <tbody id="tbody-livres"></tbody>
+      </table>
+    </section>
+
+    <!-- HISTORIQUE -->
+    <section id="page-historique" class="page">
+      <div class="page-header">
+        <h1>Historique complet</h1>
+        <button class="btn-secondary" data-csv="emprunts">Export CSV</button>
+      </div>
+      <input type="text" class="search" id="search-histo" placeholder="Rechercher dans l'historique..." />
+      <table class="table">
+        <thead><tr><th>Élève</th><th>Livre</th><th>Cote</th><th>Pris le</th><th>Rendu le</th><th>Statut</th></tr></thead>
+        <tbody id="tbody-histo"></tbody>
+      </table>
+    </section>
+
+    <!-- ASSISTANT IA -->
+    <section id="page-assistant" class="page">
+      <h1>🤖 Assistant ESCA</h1>
+      <p class="muted" style="margin-bottom: 20px;">Posez une question en langage naturel.</p>
+      <div class="scan-box">
+        <input type="text" id="ia-input" placeholder="Ex: Qui est en retard ? Où est le livre E101 ?" />
+        <button class="btn-primary" id="ia-btn">Demander</button>
+      </div>
+      <div class="chips" style="margin-bottom: 20px;">
+        <button class="chip" data-q="Qui est en retard ?">Qui est en retard ?</button>
+        <button class="chip" data-q="Bilan">Bilan de la bibliothèque</button>
+        <button class="chip" data-q="Livres les plus empruntés">Top des livres</button>
+        <button class="chip" data-q="Pénalités impayées">Pénalités impayées</button>
+      </div>
+      <div id="ia-response" style="display:none; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow-md);"></div>
+    </section>
+
+    <!-- PARAMETRES -->
+    <section id="page-parametres" class="page">
+      <h1>Paramètres</h1>
+      <div class="panel" style="max-width: 600px;">
+        <label>Nom de l'école <input type="text" id="p-nom_ecole" /></label>
+        <div class="grid2">
+          <label>Durée de prêt (jours) <input type="number" id="p-duree_pret_jours" /></label>
+          <label>Max emprunts / élève <input type="number" id="p-max_emprunts" /></label>
+        </div>
+        <label>Tarif retard (Ar / jour) <input type="number" id="p-tarif_retard_jour" /></label>
+        <div class="grid2">
+          <label>Frais si abîmé (Ar) <input type="number" id="p-prix_abime" /></label>
+          <label>Frais si perdu (Ar) <input type="number" id="p-prix_perdu" /></label>
+        </div>
+        <button class="btn-primary" id="btn-save-params" style="margin-top: 10px;">Enregistrer les règles</button>
+      </div>
+
+      <div class="panel" style="max-width: 600px;">
+        <h3>Maintenance</h3>
+        <div class="actions wrap">
+          <button class="btn-secondary" id="btn-backup">💾 Sauvegarder la base</button>
+          <button class="btn-secondary" id="btn-demo">Injecter données de démo</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODALS -->
+  <!-- Emprunt Rapide -->
+  <div class="modal" id="modal-emprunt">
+    <div class="modal-box wide">
+      <h2>⚡ Nouvel Emprunt</h2>
+      
+      <div class="tabs" data-group="eleve">
+        <button class="tab-btn active" data-group="eleve" data-tab="eleve-existant">Élève existant</button>
+        <button class="tab-btn" data-group="eleve" data-tab="eleve-nouveau">Nouvel élève</button>
+      </div>
+      <div id="tab-eleve-existant" class="tab-content active" data-group="eleve">
+        <input type="text" id="em-eleve-search" placeholder="Filtrer les élèves..." style="margin-bottom: 10px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); width: 100%;" />
+        <select id="em-eleve" size="4" style="margin-bottom: 20px;"></select>
+      </div>
+      <div id="tab-eleve-nouveau" class="tab-content" data-group="eleve">
+        <div class="grid2">
+          <label>Nom <input id="new-el-nom" /></label>
+          <label>Prénom <input id="new-el-prenom" /></label>
+        </div>
+        <label>Classe <input id="new-el-classe" list="classes-list" placeholder="ex: 6ème" />
+          <datalist id="classes-list"></datalist>
+        </label>
+      </div>
+
+      <div class="tabs" data-group="livre" style="margin-top: 10px;">
+        <button class="tab-btn active" data-group="livre" data-tab="livre-existant">Livre existant</button>
+        <button class="tab-btn" data-group="livre" data-tab="livre-nouveau">Nouveau livre</button>
+      </div>
+      <div id="tab-livre-existant" class="tab-content active" data-group="livre">
+        <input type="text" id="em-ex-search" placeholder="Filtrer les livres disponibles..." style="margin-bottom: 10px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); width: 100%;" />
+        <select id="em-exemplaire" size="4"></select>
+      </div>
+      <div id="tab-livre-nouveau" class="tab-content" data-group="livre">
+        <label>Titre <input id="new-li-titre" /></label>
+        <div class="grid3">
+          <label>Cote <input id="new-li-cote" /></label>
+          <label>Armoire <input id="new-li-armoire" placeholder="ex: A" /></label>
+          <label>Ligne <input type="number" id="new-li-ligne" value="1" /></label>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Annuler</button>
+        <button class="btn-primary" id="btn-save-emprunt">Valider l'emprunt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Retour -->
+  <div class="modal" id="modal-retour">
+    <div class="modal-box">
+      <h2>📥 Retour de livre</h2>
+      <p class="muted" id="retour-info" style="margin-bottom: 20px;"></p>
+      <label>État du livre
+        <select id="retour-etat">
+          <option value="bon">Bon état</option>
+          <option value="abime">Abîmé (+ frais)</option>
+          <option value="perdu">Perdu (+ frais)</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Annuler</button>
+        <button class="btn-primary" id="btn-confirm-retour">Confirmer le retour</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Élève -->
+  <div class="modal" id="modal-eleve">
+    <div class="modal-box">
+      <h2>Nouvel élève</h2>
+      <div class="grid2">
+        <label>Nom <input id="el-nom" /></label>
+        <label>Prénom <input id="el-prenom" /></label>
+      </div>
+      <label>Classe <input id="el-classe" list="classes-list" /></label>
+      <label>Téléphone <input id="el-tel" /></label>
+      <label>Adresse <input id="el-adresse" /></label>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Annuler</button>
+        <button class="btn-primary" id="btn-save-eleve">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Classe -->
+  <div class="modal" id="modal-classe">
+    <div class="modal-box">
+      <h2 id="classe-title">Changer la classe</h2>
+      <input type="hidden" id="classe-eleve-id" />
+      <label>Nouvelle classe <input id="classe-input" list="classes-list" /></label>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Annuler</button>
+        <button class="btn-primary" id="btn-save-classe">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Livre -->
+  <div class="modal" id="modal-livre">
+    <div class="modal-box">
+      <h2>Nouveau livre</h2>
+      <label>Titre <input id="li-titre" /></label>
+      <label>Auteur <input id="li-auteur" /></label>
+      <div class="grid3">
+        <label>Cote <input id="li-cote" /></label>
+        <label>Armoire <input id="li-armoire" placeholder="ex: A" /></label>
+        <label>Ligne <input type="number" id="li-ligne" value="1" /></label>
+      </div>
+      <label>Nombre d'exemplaires <input type="number" id="li-nb" value="1" min="1" max="50" /></label>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Annuler</button>
+        <button class="btn-primary" id="btn-save-livre">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exemplaires -->
+  <div class="modal" id="modal-ex">
+    <div class="modal-box wide">
+      <h2 id="ex-title">Exemplaires</h2>
+      <div class="scan-box" style="margin-bottom: 15px; max-width: 100%;">
+        <input id="ex-cote" placeholder="Nouvelle cote" style="padding: 10px; font-size: 14px;" />
+        <input id="ex-armoire" placeholder="Armoire" style="padding: 10px; font-size: 14px; max-width: 80px;" />
+        <input id="ex-ligne" type="number" value="1" style="padding: 10px; font-size: 14px; max-width: 80px;" />
+        <button class="btn-primary" id="btn-add-ex" style="padding: 10px 15px;">+</button>
+      </div>
+      <table class="table flat">
+        <thead><tr><th>Cote</th><th>Armoire</th><th>Ligne</th><th>État</th><th>Dispo</th><th>Actions</th></tr></thead>
+        <tbody id="ex-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info (Historique etc) -->
+  <div class="modal" id="modal-info">
+    <div class="modal-box wide">
+      <h2 id="info-title"></h2>
+      <table class="table flat">
+        <thead id="info-head"></thead>
+        <tbody id="info-body"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button class="btn-secondary" data-close>Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>
