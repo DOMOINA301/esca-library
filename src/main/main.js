@@ -227,7 +227,7 @@ app.whenReady().then(async () => {
 
   h('livres:delete', (id) => {
     const n = all(`SELECT COUNT(*) AS n FROM emprunts WHERE exemplaire_id IN (SELECT id FROM exemplaires WHERE livre_id = ?)`, [id])[0].n;
-    if (n > 0) return { ok: false, error: 'Ce livre a un historique d\\'emprunts : suppression impossible.' };
+    if (n > 0) return { ok: false, error: "Ce livre a un historique d'emprunts : suppression impossible." };
     run('DELETE FROM exemplaires WHERE livre_id = ?', [id]);
     run('DELETE FROM livres WHERE id = ?', [id]);
     return { ok: true };
@@ -318,7 +318,7 @@ app.whenReady().then(async () => {
         [livreId, nl.cote, (nl.armoire || 'A').toUpperCase(), nl.ligne || 1]);
     } else if (exId) {
       const chk = all('SELECT disponible FROM exemplaires WHERE id = ?', [exId]);
-      if (!chk.length || chk[0].disponible === 0) throw new Error('Cet exemplaire n\\'est pas disponible.');
+      if (!chk.length || chk[0].disponible === 0) throw new Error('Cet exemplaire n\'est pas disponible.');
     }
 
     if (!exId) throw new Error('Livre manquant.');
@@ -408,7 +408,7 @@ app.whenReady().then(async () => {
       <div class="row"><b>Retard</b><span>${ar(num('tarif_retard_jour', 1000))} par jour</span></div></div>
       <div class="sign"><div>Signature de l'élève</div><div>Le bibliothécaire</div></div>`;
 
-    return htmlToPdf(pdfPage('Reçu d\\'emprunt', body), `recu-${r.id}.pdf`);
+    return htmlToPdf(pdfPage('Reçu d\'emprunt', body), `recu-${r.id}.pdf`);
   });
 
   h('pdf:retards', async () => {

@@ -1,15 +1,15 @@
 {
   "name": "esca-library",
-  "version": "2.0.0",
+  "version": "3.0.1",
   "description": "ESCA Library - Gestion de bibliothèque scolaire",
+  "author": "ESCA",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis",
-    "release": "electron-builder --win nsis --publish always"
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
     "sql.js": "^1.10.3"
   },
   "devDependencies": {
@@ -19,38 +19,17 @@
   "build": {
     "appId": "mg.esca.library",
     "productName": "ESCA Library",
-    "asar": true,
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
+    "files": ["src/**/*", "package.json"],
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
+      "target": "nsis",
+      "artifactName": "ESCA-Library-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "deleteAppDataOnUninstall": false
+      "allowToChangeInstallationDirectory": true
     },
     "publish": [
-      {
-        "provider": "github",
-        "owner": "DOMOINA301",
-        "repo": "esca-library",
-        "releaseType": "release"
-      }
+      { "provider": "github", "owner": "DOMOINA301", "repo": "esca-library", "releaseType": "release" }
     ]
   }
 }

@@ -1,50 +1,54 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
 
 contextBridge.exposeInMainWorld('api', {
-  // Paramètres & Stats
-  getParams: () => ipcRenderer.invoke('params:all'),
-  setParams: (obj) => ipcRenderer.invoke('params:set', obj),
-  dbStats: () => ipcRenderer.invoke('db:stats'),
-
-  // Élèves & Classes
-  getClasses: () => ipcRenderer.invoke('classes:all'),
-  getEleves: (s) => ipcRenderer.invoke('eleves:all', s),
-  addEleve: (d) => ipcRenderer.invoke('eleves:add', d),
-  setClasseEleve: (d) => ipcRenderer.invoke('eleves:setClasse', d),
-  deleteEleve: (id) => ipcRenderer.invoke('eleves:delete', id),
-  getEleveHistory: (id) => ipcRenderer.invoke('eleves:history', id),
-
-  // Livres & Exemplaires
-  getLivres: (s) => ipcRenderer.invoke('livres:all', s),
-  addLivre: (d) => ipcRenderer.invoke('livres:add', d),
-  deleteLivre: (id) => ipcRenderer.invoke('livres:delete', id),
-  getExemplaires: (id) => ipcRenderer.invoke('exemplaires:byLivre', id),
-  addExemplaire: (d) => ipcRenderer.invoke('exemplaires:add', d),
-  updateExemplaire: (d) => ipcRenderer.invoke('exemplaires:update', d),
-  deleteExemplaire: (id) => ipcRenderer.invoke('exemplaires:delete', id),
-  getExemplairesDisponibles: (s) => ipcRenderer.invoke('exemplaires:disponibles', s),
-  getByCote: (cote) => ipcRenderer.invoke('exemplaires:byCote', cote),
-  getPlan: () => ipcRenderer.invoke('exemplaires:plan'),
-
+  // Paramètres, tableau de bord, alertes
+  getParams: call('params:all'),
+  setParams: call('params:set'),
+  dbStats: call('db:stats'),
+  getAlertes: call('alertes:all'),
+  // Élèves
+  getClasses: call('classes:all'),
+  getEleves: call('eleves:all'),
+  addEleve: call('eleves:add'),
+  deleteEleve: call('eleves:delete'),
+  setClasseEleve: call('eleves:setClasse'),
+  getEleveFiche: call('eleves:fiche'),
+  // Livres & exemplaires
+  getLivres: call('livres:all'),
+  addLivre: call('livres:add'),
+  deleteLivre: call('livres:delete'),
+  importLivres: call('livres:import'),
+  getExemplaires: call('exemplaires:byLivre'),
+  addExemplaire: call('exemplaires:add'),
+  updateExemplaire: call('exemplaires:update'),
+  deleteExemplaire: call('exemplaires:delete'),
+  getExemplairesDisponibles: call('exemplaires:disponibles'),
+  getByCote: call('exemplaires:byCote'),
+  getPlan: call('exemplaires:plan'),
+  // Scan
+  scanLookup: call('scan:lookup'),
   // Emprunts
-  getEmpruntsEnCours: (s) => ipcRenderer.invoke('emprunts:enCours', s),
-  addEmpruntRapide: (d) => ipcRenderer.invoke('emprunts:rapide', d),
-  retournerEmprunt: (d) => ipcRenderer.invoke('emprunts:retour', d),
-  prolongerEmprunt: (id) => ipcRenderer.invoke('emprunts:prolonger', id),
-  getHistory: (s) => ipcRenderer.invoke('emprunts:history', s),
-
+  getEmpruntsEnCours: call('emprunts:enCours'),
+  addEmpruntRapide: call('emprunts:rapide'),
+  retournerEmprunt: call('emprunts:retour'),
+  prolongerEmprunt: call('emprunts:prolonger'),
+  getHistory: call('emprunts:history'),
   // Pénalités
-  getPenalites: () => ipcRenderer.invoke('penalites:nonPayees'),
-  payerPenalite: (id) => ipcRenderer.invoke('penalites:payer', id),
-
-  // Exports, PDF, Sauvegarde
-  pdfRecu: (id) => ipcRenderer.invoke('pdf:recu', id),
-  pdfRetards: () => ipcRenderer.invoke('pdf:retards'),
-  exportCsv: (type) => ipcRenderer.invoke('export:csv', type),
-  importLivres: () => ipcRenderer.invoke('livres:import'),
-  backup: () => ipcRenderer.invoke('db:backup'),
-  seedDemo: () => ipcRenderer.invoke('demo:seed'),
-
-  // Assistant IA
-  askIA: (q) => ipcRenderer.invoke('ia:ask', q)
+  getPenalites: call('penalites:nonPayees'),
+  payerPenalite: call('penalites:payer'),
+  // PDF, exports, sauvegardes
+  pdfRecu: call('pdf:recu'),
+  pdfRetards: call('pdf:retards'),
+  pdfRapport: call('pdf:rapport'),
+  pdfEtiquettes: call('pdf:etiquettes'),
+  pdfCartes: call('pdf:cartes'),
+  exportCsv: call('export:csv'),
+  backup: call('db:backup'),
+  backupInfo: call('backup:info'),
+  openBackups: call('backup:openFolder'),
+  copyText: call('clipboard:write'),
+  seedDemo: call('demo:seed'),
+  // Assistant
+  askIA: call('ia:ask')
 });
