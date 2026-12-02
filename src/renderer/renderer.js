@@ -1,10 +1,24 @@
-
 (function () {
   if (window.__escaRendererLoaded) return;
   window.__escaRendererLoaded = true;
 
+  // Thème appliqué dès le départ (le CSP interdit les scripts en ligne dans index.html)
+  try { if (localStorage.getItem('esca_theme') === 'sombre') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* ignoré */ }
+  // Cache les images introuvables (logo) sans attribut onerror en ligne
+  document.querySelectorAll('img[data-hide-error]').forEach((img) => {
+    const hide = () => { img.style.display = 'none'; };
+    img.addEventListener('error', hide);
+    if (img.complete && img.naturalWidth === 0) hide();
+  });
+
   /* ============================== Utilitaires ============================== */
-  const $ = (id) => document.getElementById(id);
+  // Si un id est absent du HTML, on renvoie un élément factice pour éviter de planter tout le script.
+  const $ = (id) => {
+    const el = document.getElementById(id);
+    if (el) return el;
+    console.warn('Élément manquant dans index.html : #' + id);
+    return document.createElement('div');
+  };
   const api = window.api;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -55,10 +69,16 @@
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
     percent: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>',
     layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
-    check: '<path d="M5 12l5 5L20 7"/>'
+    check: '<path d="M5 12l5 5L20 7"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
-  function paintIcons(root = document) { root.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = svg(el.dataset.icon); }); }
+  function paintIcons(root = document) {
+    root.querySelectorAll('[data-icon]').forEach((el) => {
+      if (el.querySelector(':scope > svg')) return;
+      el.insertAdjacentHTML('afterbegin', svg(el.dataset.icon));
+    });
+  }
 
   /* ============================== Retours visuels et sonores ============================== */
   function toast(msg, type = '') {
@@ -111,6 +131,7 @@
   /* ============================== Thème, horloge, salutation ============================== */
   function applyTheme(t) {
     document.documentElement.dataset.theme = t === 'sombre' ? 'dark' : 'light';
+    try { localStorage.setItem('esca_theme', t === 'sombre' ? 'sombre' : 'clair'); } catch (e) { /* ignoré */ }
     $('theme-btn').innerHTML = svg(t === 'sombre' ? 'sun' : 'moon');
   }
   $('theme-btn').addEventListener('click', async () => {
@@ -225,8 +246,6 @@
     const n = daysBetween(today(), d);
     return n <= 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} j`;
   }
-
-  $('btn-hero-loan').addEventListener('click', () => openLoan());
 
   /* ============================== Alertes (cloche) ============================== */
   async function loadAlerts() {
@@ -613,6 +632,11 @@
     if (r.error !== 'Annulé') ok(r);
   });
 
+  $('btn-print-fiche').addEventListener('click', async () => {
+    const r = await api.pdfFiche(state.ficheId);
+    if (r.error !== 'Annulé') ok(r);
+  });
+
   $('btn-fiche-carte').addEventListener('click', async () => {
     const r = await api.pdfCartes({ eleveId: state.ficheId });
     if (r.error !== 'Annulé') ok(r);
@@ -625,7 +649,7 @@
       ? '<tr><td colspan="5" class="empty">Aucun livre. Ajoutez-en un ou importez un fichier CSV.</td></tr>'
       : rows.map((l) => `<tr><td><b>${esc(l.titre)}</b></td><td>${esc(l.auteur || '—')}</td>
           <td><span class="badge ${l.nb_dispo > 0 ? 'ok' : 'retard'}">${l.nb_dispo} / ${l.nb_ex}</span></td>
-          <td>${l.nb_sorties === 0 ? '<span class="muted">jamais</span>' : l.nb_sorties}</td>
+          <td>${!l.nb_sorties ? '<span class="muted">jamais</span>' : l.nb_sorties}</td>
           <td class="nowrap"><button class="btn-mini" data-act="exLivre" data-id="${l.id}" data-titre="${esc(l.titre)}">Exemplaires</button>
               <button class="btn-danger" data-act="delLivre" data-id="${l.id}">Suppr.</button></td></tr>`).join('');
   }
@@ -755,10 +779,6 @@
   $('ia-btn').addEventListener('click', () => askIA());
   $('ia-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') askIA(); });
   document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => askIA(c.dataset.q)));
-  $('btn-assistant-focus').addEventListener('click', () => {
-    go('assistant');
-    $('ia-input').focus();
-  });
 
   /* ============================== Actions déléguées ============================== */
   document.addEventListener('click', async (e) => {
@@ -787,9 +807,12 @@
         if (!ok(r)) break;
         state.ficheId = id;
         $('fiche-title').textContent = `${r.eleve.nom} ${r.eleve.prenom} — ${r.eleve.classe}`;
+        $('fiche-name').textContent = `${r.eleve.nom} ${r.eleve.prenom}`;
+        $('fiche-info').textContent = `${r.eleve.classe} · ${r.code}`;
+        $('fiche-avatar').textContent = initials(r.eleve.nom, r.eleve.prenom);
         const stat = (label, value) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
         $('fiche-stats').innerHTML = stat('Livres empruntés', r.total) + stat('En cours', r.eleve.nb_en_cours) +
-          stat('Pénalités dues', ar(r.eleve.du)) + stat('Rendus à temps', r.ponctualite === null ? '—' : r.ponctualite + ' %') + stat('Carte de lecteur', esc(r.code));
+          stat('Pénalités dues', ar(r.eleve.du)) + stat('Rendus à temps', r.ponctualite === null || r.ponctualite === undefined ? '—' : r.ponctualite + ' %') + stat('Carte de lecteur', esc(r.code));
         $('fiche-body').innerHTML = r.historique.length ? r.historique.map((h) => `<tr><td>${esc(h.titre)}</td><td>${esc(h.cote)}</td>
           <td>${esc(h.date_prise)}</td><td>${esc(h.date_retour_reelle || '—')}</td><td>${esc(h.statut === 'rendu' ? 'Rendu' : 'En cours')}</td></tr>`).join('')
           : '<tr><td colspan="5" class="empty">Aucun emprunt</td></tr>';
@@ -898,5 +921,64 @@
     setInterval(() => { loadAlerts(); if (state.page === 'dashboard') loadStats(); }, 60000);
     window.addEventListener('focus', () => { loadAlerts(); if (state.page === 'dashboard') loadStats(); });
   })();
+
+  /* ============================== CONNEXION & RESTAURATION ============================== */
+  // Ce bloc DOIT rester à l'intérieur de la fonction principale : $, api et toast n'existent que là.
+  const on = (id, evt, fn) => { const el = $(id); if (el) el.addEventListener(evt, fn); };
+  let loginBusy = false;
+
+  async function attemptLogin() {
+    if (loginBusy) return;
+    const pwd = $('login-password').value;
+    if (!pwd) return;
+    loginBusy = true;
+    try {
+      const res = await api.login(pwd);
+      if (res && res.ok) {
+        $('modal-login').classList.remove('active');
+        toast('Bienvenue');
+        loadStats();
+      } else {
+        toast((res && res.error) || 'Mot de passe incorrect.', 'err');
+        $('login-password').value = '';
+        $('login-password').focus();
+      }
+    } finally {
+      loginBusy = false;
+    }
+  }
+  on('btn-login', 'click', attemptLogin);
+  on('login-password', 'keypress', (e) => { if (e.key === 'Enter') attemptLogin(); });
+
+  on('btn-restore', 'click', async () => {
+    if (!confirm('Cela va remplacer toutes vos données. Continuer ?')) return;
+    const res = await api.restoreDb();
+    if (res && res.ok) { toast('Restauration réussie. Redémarrage...'); setTimeout(() => window.location.reload(), 1500); }
+    else if (res && res.error !== 'Annulé') toast(res.error, 'err');
+  });
+
+  /* ============================== IA VOCALE ============================== */
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'fr-FR';
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const text = event.results[0][0].transcript;
+      $('ia-input').value = text;
+      askIA();
+    };
+    recognition.onerror = (e) => toast('Erreur micro : ' + e.error, 'err');
+  }
+  on('ia-mic', 'click', () => {
+    if (recognition) { toast('Parlez maintenant...'); recognition.start(); }
+    else { toast('Reconnaissance vocale non supportée.', 'err'); }
+  });
+
+  // Focus sur le mot de passe
+  setTimeout(() => {
+    if ($('login-password')) $('login-password').focus();
+  }, 500);
 
 })();
