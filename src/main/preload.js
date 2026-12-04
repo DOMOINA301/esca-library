@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('api', {
   retournerEmprunt: call('emprunts:retour'),
   prolongerEmprunt: call('emprunts:prolonger'),
   getHistory: call('emprunts:history'),
+  deleteEmprunts: call('emprunts:delete'),
   getPenalites: call('penalites:nonPayees'),
   payerPenalite: call('penalites:payer'),
   pardonnerPenalite: call('penalites:pardonner'),

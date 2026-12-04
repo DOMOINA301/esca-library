@@ -162,7 +162,7 @@
     plan: () => loadPlan(),
     eleves: () => loadEleves($('search-eleve').value),
     livres: () => loadLivres($('search-livre').value),
-    historique: () => loadHistory($('search-histo').value),
+    historique: () => loadHistory(),
     parametres: () => loadParams(),
     assistant: () => $('ia-input').focus()
   };
@@ -705,15 +705,22 @@
   });
 
   /* ============================== Historique ============================== */
-  async function loadHistory(search = '') {
-    const rows = list(await api.getHistory(search));
+  const frDate = (d) => (d ? String(d).split('-').reverse().join('/') : '—');
+
+  async function loadHistory() {
+    const opt = { search: $('search-histo').value.trim(), du: $('histo-du').value, au: $('histo-au').value, statut: $('histo-statut').value };
+    const rows = list(await api.getHistory(opt));
+    state.histoRows = rows;
+    const t = today();
     const badge = (r) => r.statut === 'en_cours'
-      ? (r.date_retour_prevue < today() ? '<span class="badge retard">En retard</span>' : '<span class="badge warn">En cours</span>')
+      ? (r.date_retour_prevue < t ? '<span class="badge retard">En retard</span>' : '<span class="badge warn">En cours</span>')
       : `<span class="badge ok">Rendu</span>${r.etat_retour && r.etat_retour !== 'bon' ? `<span class="badge retard">${esc(r.etat_retour)}</span>` : ''}`;
+    $('histo-count').textContent = rows.length >= 500 ? '500 premiers résultats : précisez la recherche pour voir les autres.' : `${rows.length} résultat(s)`;
     $('tbody-histo').innerHTML = rows.length === 0
-      ? '<tr><td colspan="6" class="empty">Aucun emprunt</td></tr>'
-      : rows.map((r) => `<tr><td>${esc(r.nom)} ${esc(r.prenom)}</td><td>${esc(r.titre)}</td><td>${esc(r.cote)}</td>
-          <td>${esc(r.date_prise)}</td><td>${esc(r.date_retour_reelle || '—')}</td><td>${badge(r)}</td></tr>`).join('');
+      ? '<tr><td colspan="8" class="empty">Aucun emprunt trouvé</td></tr>'
+      : rows.map((r) => `<tr><td><b>${esc(r.nom)}</b> ${esc(r.prenom)}</td><td>${esc(r.classe)}</td><td>${esc(r.titre)}</td><td>${esc(r.cote)}</td>
+          <td>${frDate(r.date_prise)}</td><td>${frDate(r.date_retour_reelle)}</td><td>${badge(r)}</td>
+          <td class="nowrap">${r.statut === 'en_cours' ? '<span class="muted small">à rendre d\'abord</span>' : `<button class="btn-danger" data-act="delHisto" data-id="${r.id}">Effacer</button>`}</td></tr>`).join('');
   }
 
   /* ============================== Paramètres ============================== */
@@ -759,20 +766,23 @@
     if (!q) return;
     const box = $('ia-response');
     box.style.display = 'block';
-    box.innerHTML = '<i>Recherche…</i>';
+    box.innerHTML = '<i>Recherche en cours...</i>';
     const res = await api.askIA(q);
     const close = '<button class="x" data-act="close-ia" aria-label="Fermer">×</button>';
+    const nl = (t) => esc(t).replace(/\n/g, '<br>');
+    const asked = `<div class="muted small" style="margin-bottom:6px">Question : ${esc(q)}</div>`;
     if (!res || res.ok === false) {
-      box.innerHTML = close + `<b>Erreur</b><br>${esc(res && res.error)}`;
+      box.innerHTML = close + asked + `<b>Erreur</b><br>${esc(res && res.error)}`;
     } else if (res.type === 'table') {
-      box.innerHTML = close + `<b>${esc(res.title)}</b>` + (res.data.length === 0 ? '<br>Aucun résultat.'
-        : `<table><thead><tr>${Object.keys(res.data[0]).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>
-           <tbody>${res.data.map((r) => `<tr>${Object.values(r).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      box.innerHTML = close + asked + `<b>${esc(res.title)}</b>` + (res.note ? `<div style="margin-top:6px">${nl(res.note)}</div>` : '') +
+        (res.data.length === 0 ? '<br>Aucun résultat.'
+          : `<div style="overflow-x:auto"><table><thead><tr>${Object.keys(res.data[0]).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>
+             <tbody>${res.data.map((r) => `<tr>${Object.values(r).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     } else if (res.type === 'locate') {
-      box.innerHTML = close + `<b>${esc(res.title)}</b><br>${esc(res.data)}<br>
+      box.innerHTML = close + asked + `<b>${esc(res.title)}</b><br>${nl(res.data)}<br>
         <button class="btn-primary" style="margin-top:8px" data-act="locate" data-a="${esc(res.armoire)}" data-l="${res.ligne}" data-c="${esc(res.cote)}">Voir sur le plan</button>`;
     } else {
-      box.innerHTML = close + `<b>${esc(res.title)}</b><br>${esc(res.data)}`;
+      box.innerHTML = close + asked + `<b>${esc(res.title)}</b><br>${nl(res.data)}`;
     }
     $('ia-input').value = '';
   }
@@ -806,6 +816,7 @@
         const r = await api.getEleveFiche(id);
         if (!ok(r)) break;
         state.ficheId = id;
+        state.ficheRows = r.historique;
         $('fiche-title').textContent = `${r.eleve.nom} ${r.eleve.prenom} — ${r.eleve.classe}`;
         $('fiche-name').textContent = `${r.eleve.nom} ${r.eleve.prenom}`;
         $('fiche-info').textContent = `${r.eleve.classe} · ${r.code}`;
@@ -872,6 +883,10 @@
         $('scan-input').focus();
         break;
       }
+      case 'delHisto':
+        if (!confirm("Effacer cet emprunt de l'historique ? Cette action est irréversible.")) break;
+        if (ok(await api.deleteEmprunts(id), 'Emprunt effacé.')) refresh();
+        break;
       case 'close-ia': $('ia-response').style.display = 'none'; break;
     }
   });
@@ -904,7 +919,35 @@
   $('search-eleve').addEventListener('input', (e) => loadEleves(e.target.value));
   $('search-livre').addEventListener('input', (e) => loadLivres(e.target.value));
   $('search-emprunt').addEventListener('input', (e) => loadEmprunts(e.target.value));
-  $('search-histo').addEventListener('input', (e) => loadHistory(e.target.value));
+  $('search-histo').addEventListener('input', () => loadHistory());
+  ['histo-du', 'histo-au', 'histo-statut'].forEach((i) => $(i).addEventListener('change', () => loadHistory()));
+  $('btn-histo-reset').addEventListener('click', () => {
+    ['search-histo', 'histo-du', 'histo-au', 'histo-statut'].forEach((i) => ($(i).value = ''));
+    loadHistory();
+  });
+  function effacerEmprunts(ids, onDone) {
+    return async () => {
+      const res = await api.deleteEmprunts(ids());
+      if (!ok(res)) return;
+      toast(`${res.deleted} emprunt(s) effacé(s)` + (res.skipped ? `, ${res.skipped} ignoré(s) (en cours ou pénalité impayée)` : '') + '.');
+      if (onDone) onDone();
+      refresh();
+    };
+  }
+  $('btn-histo-clear').addEventListener('click', () => {
+    const ids = () => list(state.histoRows).filter((r) => r.statut !== 'en_cours').map((r) => r.id);
+    const n = ids().length;
+    if (!n) return toast('Aucun emprunt effaçable dans les résultats affichés.', 'err');
+    if (!confirm(`Effacer définitivement ${n} emprunt(s) de l'historique ? Cette action est irréversible.`)) return;
+    effacerEmprunts(ids)();
+  });
+  $('btn-fiche-clear').addEventListener('click', () => {
+    const ids = () => list(state.ficheRows).filter((r) => r.statut !== 'en_cours').map((r) => r.id);
+    const n = ids().length;
+    if (!n) return toast('Aucun emprunt à effacer pour cet élève.', 'err');
+    if (!confirm(`Effacer définitivement l'historique de cet élève (${n} emprunt(s)) ? Cette action est irréversible.`)) return;
+    effacerEmprunts(ids, () => closeModal('modal-fiche'))();
+  });
 
   /* ============================== Démarrage ============================== */
   (async function init() {
@@ -955,25 +998,6 @@
     const res = await api.restoreDb();
     if (res && res.ok) { toast('Restauration réussie. Redémarrage...'); setTimeout(() => window.location.reload(), 1500); }
     else if (res && res.error !== 'Annulé') toast(res.error, 'err');
-  });
-
-  /* ============================== IA VOCALE ============================== */
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
-  if (SpeechRecognition) {
-    recognition = new SpeechRecognition();
-    recognition.lang = 'fr-FR';
-    recognition.interimResults = false;
-    recognition.onresult = (event) => {
-      const text = event.results[0][0].transcript;
-      $('ia-input').value = text;
-      askIA();
-    };
-    recognition.onerror = (e) => toast('Erreur micro : ' + e.error, 'err');
-  }
-  on('ia-mic', 'click', () => {
-    if (recognition) { toast('Parlez maintenant...'); recognition.start(); }
-    else { toast('Reconnaissance vocale non supportée.', 'err'); }
   });
 
   // Focus sur le mot de passe

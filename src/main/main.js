@@ -75,9 +75,9 @@ function barcodeSvg(text, widthPx = 170, heightPx = 38) {
 const PDF_CSS = `
   body{font-family:'Segoe UI',Arial,sans-serif;color:#17221d;margin:0;padding:34px;font-size:13px}
   .head{border-bottom:4px solid #d9a514;padding-bottom:12px;margin-bottom:22px}
-  .head h1{margin:0;color:#0b3d2e;font-family:Georgia,serif;font-size:26px}
+  .head h1{margin:0;color:#0b3d2e;font-family:Cambria,'Times New Roman',serif;font-size:26px}
   .head p{margin:4px 0 0;color:#667a70}
-  h2{color:#0b3d2e;font-family:Georgia,serif;font-size:17px;margin:24px 0 6px}
+  h2{color:#0b3d2e;font-family:Cambria,'Times New Roman',serif;font-size:17px;margin:24px 0 6px}
   table{width:100%;border-collapse:collapse;margin-top:8px}
   th{background:#0b3d2e;color:#fff;text-align:left;padding:8px;font-size:12px}
   td{padding:8px;border-bottom:1px solid #e6e1d4}
@@ -85,7 +85,7 @@ const PDF_CSS = `
   .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dotted #cbd5c8}
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0}
   .kpi{border:1px solid #e6e1d4;border-left:5px solid #d9a514;border-radius:8px;padding:10px}
-  .kpi b{display:block;font-size:22px;color:#0b3d2e;font-family:Georgia,serif}
+  .kpi b{display:block;font-size:22px;color:#0b3d2e;font-family:'Segoe UI',Arial,sans-serif}
   .kpi span{color:#667a70;font-size:11px}
   .sign{margin-top:60px;display:flex;justify-content:space-between}
   .sign div{width:40%;border-top:1px solid #17221d;padding-top:6px;text-align:center;color:#667a70}
@@ -101,7 +101,7 @@ const PDF_CSS = `
   .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
   .idcard{border:2px solid #0b3d2e;border-radius:12px;padding:12px 14px;break-inside:avoid;height:150px;position:relative;overflow:hidden; background:#fff;}
   .idcard:before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;background:#d9a514}
-  .idcard .school{color:#0b3d2e;font-family:Georgia,serif;font-weight:700;font-size:14px;margin-left:8px}
+  .idcard .school{color:#0b3d2e;font-family:Cambria,'Times New Roman',serif;font-weight:700;font-size:14px;margin-left:8px}
   .idcard .sub{font-size:9px;letter-spacing:1.5px;color:#667a70;text-transform:uppercase;margin-left:8px}
   .idcard .name{font-size:16px;font-weight:700;margin:10px 0 0 8px}
   .idcard .cl{color:#667a70;margin-left:8px;font-size:12px}
@@ -172,6 +172,44 @@ function soonRows() {
 }
 const eleveInfo = (id) => all(`SELECT e.*, c.nom AS classe, (SELECT COUNT(*) FROM emprunts em WHERE em.eleve_id = e.id AND em.statut = 'en_cours') AS nb_en_cours, (SELECT COALESCE(SUM(p.montant), 0) FROM penalites p JOIN emprunts em ON em.id = p.emprunt_id WHERE em.eleve_id = e.id AND p.paye = 0) AS du FROM eleves e JOIN classes c ON c.id = e.classe_id WHERE e.id = ? AND e.actif = 1`, [id])[0] || null;
 const topReaders = (since, limit = 5) => all(`SELECT e.nom, e.prenom, c.nom AS classe, COUNT(*) AS n FROM emprunts em JOIN eleves e ON e.id = em.eleve_id JOIN classes c ON c.id = e.classe_id WHERE em.date_prise >= ? GROUP BY e.id ORDER BY n DESC, e.nom LIMIT ${limit}`, [since]);
+
+/*HISTO-START*/
+const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+const frDate = (d) => (d ? String(d).split('-').reverse().join('/') : '');
+const monthName = (d) => (d ? MOIS[parseInt(String(d).slice(5, 7), 10) - 1] || '' : '');
+// Transforme un mot recherché : 2/12/2026, 12/2026 ou 02/12 deviennent des dates au format jj/mm/aaaa
+function searchTerm(t) {
+  let m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+  if (m) return `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3].length === 2 ? '20' + m[3] : m[3]}`;
+  m = t.match(/^(\d{1,2})[\/.-](\d{4})$/);
+  if (m) return `${m[1].padStart(2, '0')}/${m[2]}`;
+  m = t.match(/^(\d{1,2})[\/.-](\d{1,2})$/);
+  if (m) return `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}`;
+  return norm(t);
+}
+function filterHistory(rows, o, t) {
+  rows = rows.map((r) => ({
+    ...r,
+    en_retard: (r.statut === 'en_cours' && r.date_retour_prevue < t) || (r.statut === 'rendu' && !!r.date_retour_reelle && r.date_retour_reelle > r.date_retour_prevue)
+  }));
+  if (o.statut === 'en_cours') rows = rows.filter((r) => r.statut === 'en_cours');
+  else if (o.statut === 'rendu') rows = rows.filter((r) => r.statut === 'rendu');
+  else if (o.statut === 'retard') rows = rows.filter((r) => r.en_retard);
+  else if (o.statut === 'abime') rows = rows.filter((r) => r.etat_retour === 'abime' || r.etat_retour === 'perdu');
+  const terms = String(o.search || '').split(/\s+/).filter(Boolean).map(searchTerm);
+  if (!terms.length) return rows;
+  return rows.filter((r) => {
+    const hay = norm([
+      r.nom, r.prenom, r.numero_eleve, r.classe, r.titre, r.auteur, r.cote,
+      r.date_prise, r.date_retour_prevue, r.date_retour_reelle,
+      frDate(r.date_prise), frDate(r.date_retour_prevue), frDate(r.date_retour_reelle),
+      monthName(r.date_prise), monthName(r.date_retour_reelle),
+      r.statut === 'en_cours' ? 'en cours encours' : 'rendu rendus', r.en_retard ? 'retard en retard' : '', r.etat_retour || ''
+    ].join(' '));
+    return terms.every((x) => hay.includes(x));
+  });
+}
+/*HISTO-END*/
 
 if (!app.requestSingleInstanceLock()) { app.quit(); } else {
   app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });
@@ -337,11 +375,32 @@ if (!app.requestSingleInstanceLock()) { app.quit(); } else {
       run('UPDATE emprunts SET date_retour_prevue = ?, prolonge = 1 WHERE id = ?', [d.toLocaleDateString('en-CA'), id]);
       return { ok: true };
     });
-    h('emprunts:history', (search) => {
-      const base = `SELECT em.id, em.date_prise, em.date_retour_prevue, em.date_retour_reelle, em.statut, em.etat_retour, e.nom, e.prenom, l.titre, ex.cote FROM emprunts em JOIN eleves e ON e.id = em.eleve_id JOIN exemplaires ex ON ex.id = em.exemplaire_id JOIN livres l ON l.id = ex.livre_id`;
-      if (search) { const s = `%${search}%`; return all(`${base} WHERE e.nom LIKE ? OR e.prenom LIKE ? OR l.titre LIKE ? OR ex.cote LIKE ? ORDER BY em.id DESC LIMIT 300`, [s, s, s, s]); }
-      return all(`${base} ORDER BY em.id DESC LIMIT 300`);
+    h('emprunts:history', (opt) => {
+      const o = typeof opt === 'string' ? { search: opt } : (opt || {});
+      const cond = []; const p = [];
+      if (o.du) { cond.push('em.date_prise >= ?'); p.push(o.du); }
+      if (o.au) { cond.push('em.date_prise <= ?'); p.push(o.au); }
+      const rows = all(`SELECT em.id, em.date_prise, em.date_retour_prevue, em.date_retour_reelle, em.statut, em.etat_retour, e.nom, e.prenom, e.numero_eleve, c.nom AS classe, l.titre, l.auteur, ex.cote
+        FROM emprunts em JOIN eleves e ON e.id = em.eleve_id JOIN classes c ON c.id = e.classe_id JOIN exemplaires ex ON ex.id = em.exemplaire_id JOIN livres l ON l.id = ex.livre_id
+        ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY em.id DESC`, p);
+      return filterHistory(rows, o, todayStr()).slice(0, 500);
     });
+    // Efface des emprunts terminés de l'historique (un seul id ou une liste d'ids)
+    h('emprunts:delete', (ids) => tx(() => {
+      const list = (Array.isArray(ids) ? ids : [ids]).map(Number).filter(Boolean);
+      if (!list.length) throw new Error('Aucun emprunt sélectionné.');
+      let deleted = 0; let skipped = 0;
+      for (const id of list) {
+        const em = all('SELECT id, statut FROM emprunts WHERE id = ?', [id])[0];
+        if (!em || em.statut === 'en_cours') { skipped++; continue; }
+        if (all('SELECT COUNT(*) AS n FROM penalites WHERE emprunt_id = ? AND paye = 0', [id])[0].n > 0) { skipped++; continue; }
+        run('DELETE FROM penalites WHERE emprunt_id = ?', [id]);
+        run('DELETE FROM emprunts WHERE id = ?', [id]);
+        deleted++;
+      }
+      if (!deleted) throw new Error("Rien n'a été effacé : un emprunt en cours ou avec une pénalité impayée ne peut pas être supprimé.");
+      return { ok: true, deleted, skipped };
+    }));
 
     /* PENALITES */
     h('penalites:nonPayees', () => all(`SELECT p.id, p.montant, p.jours_retard, p.motif, e.nom, e.prenom, l.titre FROM penalites p JOIN emprunts em ON em.id = p.emprunt_id JOIN eleves e ON e.id = em.eleve_id JOIN exemplaires ex ON ex.id = em.exemplaire_id JOIN livres l ON l.id = ex.livre_id WHERE p.paye = 0 ORDER BY p.id DESC`));
