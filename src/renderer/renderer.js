@@ -2,23 +2,14 @@
   if (window.__escaRendererLoaded) return;
   window.__escaRendererLoaded = true;
 
-  // Thème appliqué dès le départ (le CSP interdit les scripts en ligne dans index.html)
   try { if (localStorage.getItem('esca_theme') === 'sombre') document.documentElement.dataset.theme = 'dark'; } catch (e) { /* ignoré */ }
-  // Cache les images introuvables (logo) sans attribut onerror en ligne
   document.querySelectorAll('img[data-hide-error]').forEach((img) => {
     const hide = () => { img.style.display = 'none'; };
     img.addEventListener('error', hide);
     if (img.complete && img.naturalWidth === 0) hide();
   });
 
-  /* ============================== Utilitaires ============================== */
-  // Si un id est absent du HTML, on renvoie un élément factice pour éviter de planter tout le script.
-  const $ = (id) => {
-    const el = document.getElementById(id);
-    if (el) return el;
-    console.warn('Élément manquant dans index.html : #' + id);
-    return document.createElement('div');
-  };
+  const $ = (id) => { const el = document.getElementById(id); if (el) return el; console.warn('Élément manquant : #' + id); return document.createElement('div'); };
   const api = window.api;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -42,10 +33,10 @@
   const state = {
     params: {}, page: 'dashboard', filter: 'tous', rows: {}, planData: [], hl: null,
     reader: null, pickExId: null, retourCtx: null, exLivreId: null, ficheId: null,
-    tabEleve: 'eleve-existant', tabLivre: 'livre-existant', alerts: null
+    tabEleve: 'eleve-existant', tabLivre: 'livre-existant', alerts: null,
+    tempPhotoPath: null
   };
 
-  /* ============================== Icônes ============================== */
   const ICONS = {
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 12h10"/>',
@@ -80,7 +71,6 @@
     });
   }
 
-  /* ============================== Retours visuels et sonores ============================== */
   function toast(msg, type = '') {
     const el = document.createElement('div');
     el.className = 'toast-item ' + type;
@@ -128,7 +118,6 @@
   const openModal = (id) => $(id).classList.add('active');
   const closeModal = (id) => $(id).classList.remove('active');
 
-  /* ============================== Thème, horloge, salutation ============================== */
   function applyTheme(t) {
     document.documentElement.dataset.theme = t === 'sombre' ? 'dark' : 'light';
     try { localStorage.setItem('esca_theme', t === 'sombre' ? 'sombre' : 'clair'); } catch (e) { /* ignoré */ }
@@ -154,15 +143,13 @@
     $('top-greeting').textContent = `${greeting()} · ${date}`;
   }
 
-  /* ============================== Navigation ============================== */
   const loaders = {
     dashboard: () => loadStats(),
     scan: () => { renderReader(); $('scan-input').focus(); },
     emprunts: () => { loadEmprunts($('search-emprunt').value); loadPenalites(); },
-    plan: () => loadPlan(),
     eleves: () => loadEleves($('search-eleve').value),
     livres: () => loadLivres($('search-livre').value),
-    historique: () => loadHistory(),
+    historique: () => loadHistory($('search-histo').value),
     parametres: () => loadParams(),
     assistant: () => $('ia-input').focus()
   };
@@ -179,7 +166,6 @@
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
   const refresh = () => { if (loaders[state.page]) loaders[state.page](); loadAlerts(); };
 
-  /* ============================== Tableau de bord ============================== */
   async function loadStats() {
     const s = await api.dbStats();
     if (!s || s.ok === false) return;
@@ -247,7 +233,6 @@
     return n <= 0 ? "aujourd'hui" : n === 1 ? 'demain' : `dans ${n} j`;
   }
 
-  /* ============================== Alertes (cloche) ============================== */
   async function loadAlerts() {
     const a = await api.getAlertes();
     if (!a || a.ok === false) return;
@@ -283,7 +268,6 @@
   $('bell-btn').addEventListener('click', (e) => { e.stopPropagation(); $('bell-panel').hidden = !$('bell-panel').hidden; });
   document.addEventListener('click', (e) => { if (!e.target.closest('.bell-wrap')) $('bell-panel').hidden = true; });
 
-  /* ============================== Comptoir (scan) ============================== */
   function addLog(text) {
     const log = $('scan-log');
     if (log.firstElementChild && log.firstElementChild.classList.contains('muted')) log.innerHTML = '';
@@ -351,6 +335,7 @@
       beep(false);
       scanCard('miss', `Code « ${esc(code)} » inconnu`, `<p>Ce code ne correspond à aucun livre ni à aucune carte de lecteur.</p>
         <button class="btn-primary" data-act="scan-create" data-cote="${esc(code)}">Ajouter ce livre au catalogue</button>`);
+      if (res && res.manual) toast('Scan manuel : vérifiez la cote ou le numéro.', 'warn');
     } else if (res.type === 'eleve') {
       beep(true);
       state.reader = { ...res.eleve, emprunts: res.emprunts };
@@ -382,7 +367,6 @@
   $('scan-btn').addEventListener('click', doScan);
   $('scan-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doScan(); });
 
-  /* ----- Sélecteur d'élève ----- */
   async function fillPick(search = '') {
     const rows = list(await api.getEleves(search)).slice(0, 40);
     $('pick-list').innerHTML = rows.length ? rows.map((e) => `<button class="pick-item" data-act="pick" data-id="${e.id}">
@@ -401,7 +385,6 @@
   $('pick-search').addEventListener('input', (e) => fillPick(e.target.value));
   $('pick-search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const f = $('pick-list').querySelector('.pick-item'); if (f) f.click(); } });
 
-  /* ============================== Emprunts ============================== */
   function setFilter(f) {
     state.filter = f;
     document.querySelectorAll('.fchip').forEach((c) => c.classList.toggle('active', c.dataset.filter === f));
@@ -449,7 +432,6 @@
     toast(e.telephone ? `Message copié : collez-le dans un SMS ou WhatsApp au ${e.telephone}.` : 'Message copié (aucun téléphone enregistré pour cet élève).');
   }
 
-  /* ----- Retour ----- */
   function openRetour(id, label) {
     state.retourCtx = { id, label };
     $('retour-info').textContent = label;
@@ -475,7 +457,6 @@
     refresh();
   });
 
-  /* ----- Nouvel emprunt (fenêtre) ----- */
   async function fillClasses() {
     const classes = list(await api.getClasses());
     $('classes-list').innerHTML = classes.map((c) => `<option value="${esc(c.nom)}"></option>`).join('');
@@ -503,6 +484,8 @@
     ['em-eleve-search', 'new-el-nom', 'new-el-prenom', 'new-el-classe', 'new-li-titre', 'new-li-cote', 'new-li-armoire'].forEach((i) => ($(i).value = ''));
     $('new-li-ligne').value = 1;
     $('em-ex-search').value = coteSearch;
+    state.tempPhotoPath = null;
+    if ($('em-avatar-preview')) $('em-avatar-preview').innerHTML = '👨';
     setTab('eleve', 'eleve-existant');
     setTab('livre', 'livre-existant');
     await fillEleves();
@@ -521,66 +504,37 @@
       if (!payload.eleve_id) return toast('Sélectionnez un élève.', 'err');
     } else {
       payload.nouveau_eleve = {
-        nom: $('new-el-nom').value.trim(), prenom: $('new-el-prenom').value.trim(),
-        classe: $('new-el-classe').value.trim(), annee_scolaire: anneeScolaire()
+        nom: $('new-el-nom').value.trim(),
+        prenom: $('new-el-prenom').value.trim(),
+        matricule: $('new-el-matricule').value.trim(),
+        genre: $('new-el-genre').value,
+        classe: $('new-el-classe').value.trim(),
+        annee_scolaire: anneeScolaire(),
+        photo: state.tempPhotoPath
       };
       const n = payload.nouveau_eleve;
       if (!n.nom || !n.prenom || !n.classe) return toast('Nom, prénom et classe obligatoires.', 'err');
     }
+
     if (state.tabLivre === 'livre-existant') {
       payload.exemplaire_id = parseInt($('em-exemplaire').value, 10);
       if (!payload.exemplaire_id) return toast('Sélectionnez un exemplaire disponible.', 'err');
     } else {
       payload.nouveau_livre = {
-        titre: $('new-li-titre').value.trim(), cote: $('new-li-cote').value.trim(),
-        armoire: $('new-li-armoire').value.trim(), ligne: parseInt($('new-li-ligne').value, 10) || 1
+        titre: $('new-li-titre').value.trim(),
+        cote: $('new-li-cote').value.trim(),
+        armoire: $('new-li-armoire').value.trim(),
+        ligne: parseInt($('new-li-ligne').value, 10) || 1
       };
       if (!payload.nouveau_livre.titre || !payload.nouveau_livre.cote) return toast('Titre et cote obligatoires.', 'err');
     }
+
     const res = await api.addEmpruntRapide(payload);
     if (!ok(res, 'Emprunt enregistré.')) return;
     closeModal('modal-emprunt');
+    state.tempPhotoPath = null;
     refresh();
   });
-
-  /* ============================== Plan des armoires ============================== */
-  async function loadPlan() {
-    state.planData = list(await api.getPlan());
-    renderPlan();
-  }
-
-  function renderPlan() {
-    const q = norm($('plan-search').value.trim());
-    const hl = state.hl;
-    const tree = {};
-    state.planData.forEach((r) => {
-      if (!tree[r.armoire]) tree[r.armoire] = {};
-      (tree[r.armoire][r.ligne] = tree[r.armoire][r.ligne] || []).push(r);
-    });
-    const box = $('plan-container');
-    if (!Object.keys(tree).length) {
-      box.innerHTML = `<p class="muted">Aucun livre rangé pour l'instant. Ajoutez des livres au catalogue : les armoires se dessinent toutes seules.</p>`;
-      return;
-    }
-    box.innerHTML = Object.keys(tree).sort().map((arm) => {
-      const rowsAll = Object.values(tree[arm]).flat();
-      const dispo = rowsAll.filter((r) => r.disponible).length;
-      return `<div class="armoire"><h3>Armoire ${esc(arm)}<small>${dispo} / ${rowsAll.length} disponibles</small></h3>
-      ${Object.keys(tree[arm]).sort((a, b) => a - b).map((ligne) => {
-        const rows = tree[arm][ligne];
-        const rowHl = hl && hl.armoire === arm && String(hl.ligne) === String(ligne);
-        return `<div class="etagere ${rowHl ? 'hl-row' : ''}" data-act="ligne" data-a="${esc(arm)}" data-l="${ligne}">
-          <div class="etagere-top"><span>Ligne ${ligne}</span><span>${rows.length} livre(s)</span></div>
-          <div class="books">${rows.map((r) => {
-            const match = (hl && hl.cote === r.cote) || (q && norm(r.cote + ' ' + r.titre).includes(q));
-            return `<i class="spine ${r.disponible ? 'ok' : 'out'} ${match ? 'hl' : ''}" title="${esc(r.cote)} — ${esc(r.titre)}"></i>`;
-          }).join('')}</div></div>`;
-      }).join('')}</div>`;
-    }).join('');
-    const target = box.querySelector('.spine.hl');
-    if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
-  $('plan-search').addEventListener('input', () => { state.hl = null; renderPlan(); });
 
   function showInfo(title, headHtml, bodyHtml) {
     $('info-title').textContent = title;
@@ -589,33 +543,95 @@
     openModal('modal-info');
   }
 
-  /* ============================== Élèves ============================== */
   async function loadEleves(search = '') {
     const rows = list(await api.getEleves(search));
     $('tbody-eleves').innerHTML = rows.length === 0
       ? '<tr><td colspan="7" class="empty">Aucun élève</td></tr>'
-      : rows.map((e) => `<tr><td><b>${esc(e.nom)}</b></td><td>${esc(e.prenom)}</td><td>${esc(e.classe)}</td><td>${esc(e.telephone || '—')}</td>
-          <td>${e.nb_en_cours}</td><td>${e.du > 0 ? `<b class="danger-text">${ar(e.du)}</b>` : '—'}</td>
-          <td class="nowrap"><button class="btn-mini" data-act="fiche" data-id="${e.id}">Fiche</button>
-              <button class="btn-mini" data-act="classeEleve" data-id="${e.id}" data-classe="${esc(e.classe)}" data-name="${esc(e.nom)} ${esc(e.prenom)}">Classe</button>
-              <button class="btn-danger" data-act="delEleve" data-id="${e.id}">Retirer</button></td></tr>`).join('');
+      : rows.map((e) => `<tr>
+          <td><b>${esc(e.numero_eleve || '-')}</b></td>
+          <td>${esc(e.matricule || '-')}</td>
+          <td>${esc(e.nom)}</td>
+          <td>${esc(e.prenom)}</td>
+          <td>${esc(e.classe)}</td>
+          <td>${e.nb_en_cours}</td>
+          <td>${e.du > 0 ? `<b class="danger-text">${ar(e.du)}</b>` : '—'}</td>
+          <td class="nowrap">
+            <button class="btn-mini" data-act="fiche" data-id="${e.id}">Fiche</button>
+            <button class="btn-mini" data-act="classeEleve" data-id="${e.id}" data-classe="${esc(e.classe)}" data-name="${esc(e.nom)} ${esc(e.prenom)}">Classe</button>
+            <button class="btn-danger" data-act="delEleve" data-id="${e.id}">Retirer</button>
+          </td>
+        </tr>`).join('');
   }
 
   $('btn-add-eleve').addEventListener('click', async () => {
     await fillClasses();
-    ['el-nom', 'el-prenom', 'el-classe', 'el-tel', 'el-adresse'].forEach((i) => ($(i).value = ''));
+    ['el-nom', 'el-prenom', 'el-classe', 'el-tel', 'el-adresse', 'el-matricule'].forEach((i) => ($(i).value = ''));
+    $('eleve-avatar-preview').innerHTML = '👨';
+    state.tempPhotoPath = null;
     openModal('modal-eleve');
     $('el-nom').focus();
   });
 
+  $('el-genre').addEventListener('change', (e) => {
+    if (!state.tempPhotoPath) {
+      $('eleve-avatar-preview').innerHTML = e.target.value === 'F' ? '👩' : '👨';
+    }
+  });
+
+  // Scan Visage (Webcam) - Version Nouvel Élève
+  $('btn-scan-visage').addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.play();
+      video.style.width = '100%';
+      video.style.borderRadius = '8px';
+      $('eleve-avatar-preview').innerHTML = '';
+      $('eleve-avatar-preview').appendChild(video);
+      toast('Webcam activée. Regardez la caméra et cliquez sur "Enregistrer" pour capturer.');
+      
+      setTimeout(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 80; canvas.height = 80;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, 80, 80);
+        const dataUrl = canvas.toDataURL('image/jpeg');
+        $('eleve-avatar-preview').innerHTML = `<img src="${dataUrl}" style="width:100%; height:100%; object-fit:cover;" />`;
+        state.tempPhotoPath = dataUrl; 
+        stream.getTracks().forEach(track => track.stop());
+        toast('Photo capturée !');
+      }, 2000);
+    } catch (err) {
+      toast("Impossible d'accéder à la webcam.", 'err');
+    }
+  });
+
+  $('btn-add-photo-eleve').addEventListener('click', async () => {
+    const res = await api.uploadPhoto(0);
+    if (res.ok) {
+      state.tempPhotoPath = res.path;
+      $('eleve-avatar-preview').innerHTML = `<img src="file://${res.path.replace(/\\/g, '/')}" style="width:100%; height:100%; object-fit:cover;" />`;
+    } else if (res.error !== 'Annulé') toast(res.error, 'err');
+  });
+
+  $('btn-etiquette-eleve').addEventListener('click', () => {
+    toast("Enregistrez d'abord l'élève pour imprimer son étiquette.", 'warn');
+  });
+
   $('btn-save-eleve').addEventListener('click', async () => {
     const d = {
-      nom: $('el-nom').value.trim(), prenom: $('el-prenom').value.trim(), classe: $('el-classe').value.trim(),
-      telephone: $('el-tel').value.trim(), adresse: $('el-adresse').value.trim(), annee_scolaire: anneeScolaire()
+      nom: $('el-nom').value.trim(), prenom: $('el-prenom').value.trim(), genre: $('el-genre').value,
+      matricule: $('el-matricule').value.trim(),
+      classe: $('el-classe').value.trim(), telephone: $('el-tel').value.trim(),
+      adresse: $('el-adresse').value.trim(), annee_scolaire: anneeScolaire(),
+      photo: state.tempPhotoPath
     };
     if (!d.nom || !d.prenom || !d.classe) return toast('Nom, prénom et classe obligatoires.', 'err');
     if (!ok(await api.addEleve(d), 'Élève ajouté.')) return;
     closeModal('modal-eleve');
+    state.tempPhotoPath = null;
+    $('eleve-avatar-preview').innerHTML = '👨';
     refresh();
   });
 
@@ -642,16 +658,64 @@
     if (r.error !== 'Annulé') ok(r);
   });
 
-  /* ============================== Catalogue ============================== */
+  $('btn-print-etiquette-eleve').addEventListener('click', async () => {
+    if (!state.ficheId) return;
+    const r = await api.pdfEtiquetteEleve(state.ficheId);
+    if (r.error !== 'Annulé') ok(r);
+  });
+
+  // Scan Visage (Webcam) - Version Fiche Élève
+  $('btn-scan-visage-fiche').addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.play();
+      video.style.width = '100%';
+      video.style.borderRadius = '8px';
+      $('fiche-avatar').innerHTML = '';
+      $('fiche-avatar').appendChild(video);
+      toast('Webcam activée. Regardez la caméra et attendez 2 secondes.');
+      
+      setTimeout(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 80; canvas.height = 80;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, 80, 80);
+        const dataUrl = canvas.toDataURL('image/jpeg');
+        $('fiche-avatar').innerHTML = `<img src="${dataUrl}" style="width:100%; height:100%; object-fit:cover;" />`;
+        state.tempPhotoPath = dataUrl; 
+        stream.getTracks().forEach(track => track.stop());
+        toast('Photo capturée !');
+      }, 2000);
+    } catch (err) {
+      toast("Impossible d'accéder à la webcam.", 'err');
+    }
+  });
+
+  $('btn-upload-photo').addEventListener('click', async () => {
+    if (!state.ficheId) return;
+    const res = await api.uploadPhoto(state.ficheId);
+    if (res.ok) {
+      toast('Photo mise à jour.');
+      const r = await api.getEleveFiche(state.ficheId);
+      if (r.ok && r.eleve.photo) {
+        $('fiche-avatar').innerHTML = `<img src="file://${r.eleve.photo.replace(/\\/g, '/')}" style="width:100%; height:100%; object-fit:cover;" />`;
+      }
+    } else if (res.error !== 'Annulé') toast(res.error, 'err');
+  });
+
   async function loadLivres(search = '') {
     const rows = list(await api.getLivres(search));
     $('tbody-livres').innerHTML = rows.length === 0
-      ? '<tr><td colspan="5" class="empty">Aucun livre. Ajoutez-en un ou importez un fichier CSV.</td></tr>'
-      : rows.map((l) => `<tr><td><b>${esc(l.titre)}</b></td><td>${esc(l.auteur || '—')}</td>
+      ? '<tr><td colspan="4" class="empty">Aucun livre. Ajoutez-en un ou importez un fichier CSV.</td></tr>'
+      : rows.map((l) => `<tr><td><b>${esc(l.titre)}</b></td>
           <td><span class="badge ${l.nb_dispo > 0 ? 'ok' : 'retard'}">${l.nb_dispo} / ${l.nb_ex}</span></td>
           <td>${!l.nb_sorties ? '<span class="muted">jamais</span>' : l.nb_sorties}</td>
-          <td class="nowrap"><button class="btn-mini" data-act="exLivre" data-id="${l.id}" data-titre="${esc(l.titre)}">Exemplaires</button>
-              <button class="btn-danger" data-act="delLivre" data-id="${l.id}">Suppr.</button></td></tr>`).join('');
+          <td class="nowrap">
+            <button class="btn-mini" data-act="exLivre" data-id="${l.id}" data-titre="${esc(l.titre)}">Exemplaires</button>
+            <button class="btn-danger" data-act="delLivre" data-id="${l.id}">Suppr.</button>
+          </td></tr>`).join('');
   }
 
   function openLivreModal(cote = '') {
@@ -691,8 +755,11 @@
     $('ex-body').innerHTML = rows.map((x) => `<tr><td><b>${esc(x.cote)}</b></td>
       <td><input data-f="armoire" value="${esc(x.armoire)}" /></td><td><input data-f="ligne" type="number" min="1" value="${x.ligne}" /></td>
       <td>${esc(x.etat)}</td><td>${x.disponible ? '<span class="badge ok">Oui</span>' : '<span class="badge gris">Non</span>'}</td>
-      <td class="nowrap"><button class="btn-mini" data-act="saveEx" data-id="${x.id}">Déplacer</button>
-          <button class="btn-danger" data-act="delEx" data-id="${x.id}">Suppr.</button></td></tr>`).join('');
+      <td class="nowrap">
+        <button class="btn-mini" data-act="saveEx" data-id="${x.id}">Déplacer</button>
+        <button class="btn-mini" data-act="etiquetteEx" data-id="${x.id}">Étiquette</button>
+        <button class="btn-danger" data-act="delEx" data-id="${x.id}">Suppr.</button>
+      </td></tr>`).join('');
   }
 
   $('btn-add-ex').addEventListener('click', async () => {
@@ -704,26 +771,17 @@
     loadLivres($('search-livre').value);
   });
 
-  /* ============================== Historique ============================== */
-  const frDate = (d) => (d ? String(d).split('-').reverse().join('/') : '—');
-
-  async function loadHistory() {
-    const opt = { search: $('search-histo').value.trim(), du: $('histo-du').value, au: $('histo-au').value, statut: $('histo-statut').value };
-    const rows = list(await api.getHistory(opt));
-    state.histoRows = rows;
-    const t = today();
+  async function loadHistory(search = '') {
+    const rows = list(await api.getHistory(search));
     const badge = (r) => r.statut === 'en_cours'
-      ? (r.date_retour_prevue < t ? '<span class="badge retard">En retard</span>' : '<span class="badge warn">En cours</span>')
+      ? (r.date_retour_prevue < today() ? '<span class="badge retard">En retard</span>' : '<span class="badge warn">En cours</span>')
       : `<span class="badge ok">Rendu</span>${r.etat_retour && r.etat_retour !== 'bon' ? `<span class="badge retard">${esc(r.etat_retour)}</span>` : ''}`;
-    $('histo-count').textContent = rows.length >= 500 ? '500 premiers résultats : précisez la recherche pour voir les autres.' : `${rows.length} résultat(s)`;
     $('tbody-histo').innerHTML = rows.length === 0
-      ? '<tr><td colspan="8" class="empty">Aucun emprunt trouvé</td></tr>'
-      : rows.map((r) => `<tr><td><b>${esc(r.nom)}</b> ${esc(r.prenom)}</td><td>${esc(r.classe)}</td><td>${esc(r.titre)}</td><td>${esc(r.cote)}</td>
-          <td>${frDate(r.date_prise)}</td><td>${frDate(r.date_retour_reelle)}</td><td>${badge(r)}</td>
-          <td class="nowrap">${r.statut === 'en_cours' ? '<span class="muted small">à rendre d\'abord</span>' : `<button class="btn-danger" data-act="delHisto" data-id="${r.id}">Effacer</button>`}</td></tr>`).join('');
+      ? '<tr><td colspan="6" class="empty">Aucun emprunt</td></tr>'
+      : rows.map((r) => `<tr><td>${esc(r.nom)} ${esc(r.prenom)}</td><td>${esc(r.titre)}</td><td>${esc(r.cote)}</td>
+          <td>${esc(r.date_prise)}</td><td>${esc(r.date_retour_reelle || '—')}</td><td>${badge(r)}</td></tr>`).join('');
   }
 
-  /* ============================== Paramètres ============================== */
   const PARAMS = ['nom_ecole', 'duree_pret_jours', 'max_emprunts', 'tarif_retard_jour', 'prix_abime', 'prix_perdu'];
 
   async function loadParams() {
@@ -760,29 +818,25 @@
     if (r.error !== 'Annulé') ok(r, 'Export terminé.');
   }));
 
-  /* ============================== Assistant ============================== */
   async function askIA(question) {
     const q = (question || $('ia-input').value).trim();
     if (!q) return;
     const box = $('ia-response');
     box.style.display = 'block';
-    box.innerHTML = '<i>Recherche en cours...</i>';
+    box.innerHTML = '<i>Recherche…</i>';
     const res = await api.askIA(q);
     const close = '<button class="x" data-act="close-ia" aria-label="Fermer">×</button>';
-    const nl = (t) => esc(t).replace(/\n/g, '<br>');
-    const asked = `<div class="muted small" style="margin-bottom:6px">Question : ${esc(q)}</div>`;
     if (!res || res.ok === false) {
-      box.innerHTML = close + asked + `<b>Erreur</b><br>${esc(res && res.error)}`;
+      box.innerHTML = close + `<b>Erreur</b><br>${esc(res && res.error)}`;
     } else if (res.type === 'table') {
-      box.innerHTML = close + asked + `<b>${esc(res.title)}</b>` + (res.note ? `<div style="margin-top:6px">${nl(res.note)}</div>` : '') +
-        (res.data.length === 0 ? '<br>Aucun résultat.'
-          : `<div style="overflow-x:auto"><table><thead><tr>${Object.keys(res.data[0]).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>
-             <tbody>${res.data.map((r) => `<tr>${Object.values(r).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      box.innerHTML = close + `<b>${esc(res.title)}</b>` + (res.data.length === 0 ? '<br>Aucun résultat.'
+        : `<table><thead><tr>${Object.keys(res.data[0]).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>
+           <tbody>${res.data.map((r) => `<tr>${Object.values(r).map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
     } else if (res.type === 'locate') {
-      box.innerHTML = close + asked + `<b>${esc(res.title)}</b><br>${nl(res.data)}<br>
+      box.innerHTML = close + `<b>${esc(res.title)}</b><br>${esc(res.data)}<br>
         <button class="btn-primary" style="margin-top:8px" data-act="locate" data-a="${esc(res.armoire)}" data-l="${res.ligne}" data-c="${esc(res.cote)}">Voir sur le plan</button>`;
     } else {
-      box.innerHTML = close + asked + `<b>${esc(res.title)}</b><br>${nl(res.data)}`;
+      box.innerHTML = close + `<b>${esc(res.title)}</b><br>${esc(res.data)}`;
     }
     $('ia-input').value = '';
   }
@@ -790,7 +844,6 @@
   $('ia-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') askIA(); });
   document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => askIA(c.dataset.q)));
 
-  /* ============================== Actions déléguées ============================== */
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -816,11 +869,11 @@
         const r = await api.getEleveFiche(id);
         if (!ok(r)) break;
         state.ficheId = id;
-        state.ficheRows = r.historique;
         $('fiche-title').textContent = `${r.eleve.nom} ${r.eleve.prenom} — ${r.eleve.classe}`;
         $('fiche-name').textContent = `${r.eleve.nom} ${r.eleve.prenom}`;
-        $('fiche-info').textContent = `${r.eleve.classe} · ${r.code}`;
-        $('fiche-avatar').textContent = initials(r.eleve.nom, r.eleve.prenom);
+        $('fiche-info').textContent = `${r.eleve.classe} · ${r.eleve.matricule || r.code}`;
+        const photoHtml = r.eleve.photo ? `<img src="file://${r.eleve.photo.replace(/\\/g, '/')}" style="width:100%; height:100%; object-fit:cover;" />` : initials(r.eleve.nom, r.eleve.prenom);
+        $('fiche-avatar').innerHTML = photoHtml;
         const stat = (label, value) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
         $('fiche-stats').innerHTML = stat('Livres empruntés', r.total) + stat('En cours', r.eleve.nb_en_cours) +
           stat('Pénalités dues', ar(r.eleve.du)) + stat('Rendus à temps', r.ponctualite === null || r.ponctualite === undefined ? '—' : r.ponctualite + ' %') + stat('Carte de lecteur', esc(r.code));
@@ -857,6 +910,11 @@
         ok(await api.updateExemplaire({ id, armoire: row.querySelector('[data-f="armoire"]').value.trim(), ligne: row.querySelector('[data-f="ligne"]').value }), 'Emplacement mis à jour.');
         break;
       }
+      case 'etiquetteEx': {
+        const r = await api.pdfEtiquette(id);
+        if (r.error !== 'Annulé') ok(r);
+        break;
+      }
       case 'delEx':
         if (!confirm('Supprimer cet exemplaire ?')) break;
         if (ok(await api.deleteExemplaire(id), 'Exemplaire supprimé.')) { loadExemplaires(); loadLivres($('search-livre').value); }
@@ -883,15 +941,10 @@
         $('scan-input').focus();
         break;
       }
-      case 'delHisto':
-        if (!confirm("Effacer cet emprunt de l'historique ? Cette action est irréversible.")) break;
-        if (ok(await api.deleteEmprunts(id), 'Emprunt effacé.')) refresh();
-        break;
       case 'close-ia': $('ia-response').style.display = 'none'; break;
     }
   });
 
-  /* ============================== Fenêtres, raccourcis ============================== */
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.modal').classList.remove('active')));
   document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.classList.remove('active'); }));
 
@@ -919,37 +972,8 @@
   $('search-eleve').addEventListener('input', (e) => loadEleves(e.target.value));
   $('search-livre').addEventListener('input', (e) => loadLivres(e.target.value));
   $('search-emprunt').addEventListener('input', (e) => loadEmprunts(e.target.value));
-  $('search-histo').addEventListener('input', () => loadHistory());
-  ['histo-du', 'histo-au', 'histo-statut'].forEach((i) => $(i).addEventListener('change', () => loadHistory()));
-  $('btn-histo-reset').addEventListener('click', () => {
-    ['search-histo', 'histo-du', 'histo-au', 'histo-statut'].forEach((i) => ($(i).value = ''));
-    loadHistory();
-  });
-  function effacerEmprunts(ids, onDone) {
-    return async () => {
-      const res = await api.deleteEmprunts(ids());
-      if (!ok(res)) return;
-      toast(`${res.deleted} emprunt(s) effacé(s)` + (res.skipped ? `, ${res.skipped} ignoré(s) (en cours ou pénalité impayée)` : '') + '.');
-      if (onDone) onDone();
-      refresh();
-    };
-  }
-  $('btn-histo-clear').addEventListener('click', () => {
-    const ids = () => list(state.histoRows).filter((r) => r.statut !== 'en_cours').map((r) => r.id);
-    const n = ids().length;
-    if (!n) return toast('Aucun emprunt effaçable dans les résultats affichés.', 'err');
-    if (!confirm(`Effacer définitivement ${n} emprunt(s) de l'historique ? Cette action est irréversible.`)) return;
-    effacerEmprunts(ids)();
-  });
-  $('btn-fiche-clear').addEventListener('click', () => {
-    const ids = () => list(state.ficheRows).filter((r) => r.statut !== 'en_cours').map((r) => r.id);
-    const n = ids().length;
-    if (!n) return toast('Aucun emprunt à effacer pour cet élève.', 'err');
-    if (!confirm(`Effacer définitivement l'historique de cet élève (${n} emprunt(s)) ? Cette action est irréversible.`)) return;
-    effacerEmprunts(ids, () => closeModal('modal-fiche'))();
-  });
+  $('search-histo').addEventListener('input', (e) => loadHistory(e.target.value));
 
-  /* ============================== Démarrage ============================== */
   (async function init() {
     paintIcons();
     $('logo-img').addEventListener('error', () => ($('logo-img').style.display = 'none'));
@@ -965,8 +989,6 @@
     window.addEventListener('focus', () => { loadAlerts(); if (state.page === 'dashboard') loadStats(); });
   })();
 
-  /* ============================== CONNEXION & RESTAURATION ============================== */
-  // Ce bloc DOIT rester à l'intérieur de la fonction principale : $, api et toast n'existent que là.
   const on = (id, evt, fn) => { const el = $(id); if (el) el.addEventListener(evt, fn); };
   let loginBusy = false;
 
@@ -1000,7 +1022,72 @@
     else if (res && res.error !== 'Annulé') toast(res.error, 'err');
   });
 
-  // Focus sur le mot de passe
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'fr-FR';
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const text = event.results[0][0].transcript;
+      $('ia-input').value = text;
+      askIA();
+    };
+    recognition.onerror = (e) => toast('Erreur micro : ' + e.error, 'err');
+  }
+  on('ia-mic', 'click', () => {
+    if (recognition) { toast('Parlez maintenant...'); recognition.start(); }
+    else { toast('Reconnaissance vocale non supportée.', 'err'); }
+  });
+
+  // ============================================================
+  // GESTION PHOTO ET SCAN VISAGE DANS LE MODAL EMPRUNT
+  // ============================================================
+  $('new-el-genre').addEventListener('change', (e) => {
+    if (!state.tempPhotoPath) {
+      $('em-avatar-preview').innerHTML = e.target.value === 'F' ? '👩' : '👨';
+    }
+  });
+
+  $('btn-add-photo-emprunt').addEventListener('click', async () => {
+    const res = await api.uploadPhoto(0);
+    if (res.ok) {
+      state.tempPhotoPath = res.path;
+      $('em-avatar-preview').innerHTML = `<img src="file://${res.path.replace(/\\/g, '/')}" style="width:100%; height:100%; object-fit:cover;" />`;
+    } else if (res.error !== 'Annulé') {
+      toast(res.error, 'err');
+    }
+  });
+
+  $('btn-scan-visage-emprunt').addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.play();
+      video.style.width = '100%';
+      video.style.borderRadius = '8px';
+      $('em-avatar-preview').innerHTML = '';
+      $('em-avatar-preview').appendChild(video);
+      toast('Webcam activée. Regardez la caméra.');
+
+      setTimeout(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 80;
+        canvas.height = 80;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, 80, 80);
+        const dataUrl = canvas.toDataURL('image/jpeg');
+        $('em-avatar-preview').innerHTML = `<img src="${dataUrl}" style="width:100%; height:100%; object-fit:cover;" />`;
+        state.tempPhotoPath = dataUrl;
+        stream.getTracks().forEach(track => track.stop());
+        toast('Photo capturée !');
+      }, 2000);
+    } catch (err) {
+      toast("Impossible d'accéder à la webcam.", 'err');
+    }
+  });
+
   setTimeout(() => {
     if ($('login-password')) $('login-password').focus();
   }, 500);

@@ -255,3 +255,17 @@ td .badge:first-child, .late-item .badge, .podium-item .badge { margin-left: 0; 
 
 @media (max-width: 1300px) { .cards { grid-template-columns: repeat(2, 1fr); } .dash-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  
+
+
+/* --- Corrections pour les nouveaux boutons --- */
+#modal-fiche .modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+#eleve-avatar-preview {
+  transition: all 0.2s ease;
+}
